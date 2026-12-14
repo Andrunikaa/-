@@ -1,0 +1,5 @@
+CREATE TABLE feeds (
+ hash TEXT PRIMARY KEY, room TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+ side TEXT NOT NULL, wrapped TEXT NOT NULL, target TEXT NOT NULL, created INTEGER NOT NULL,
+ latest TEXT, stamp INTEGER DEFAULT 0, UNIQUE(room,side)
+);
