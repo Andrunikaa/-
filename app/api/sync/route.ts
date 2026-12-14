@@ -6,19 +6,21 @@ const response=(data:unknown,status=200)=>Response.json(data,{status,headers:{
 const fail=(status=400)=>response({error:status},status)
 const valid=(s:unknown)=>typeof s==='string' && /^[a-f0-9]{64}$/.test(s)
 const box=(s:unknown,max:number)=>typeof s==='string' && s.length<=max && /^[A-Za-z0-9+/]{40,}={0,2}$/.test(s)
-import {digest,reserve,point,walkingPath} from '../../services'
-async function action(j:any){
+import {digest,reserve,admit,point,walkingPath} from '../../services'
+import {InputError,readObject} from '../../request'
+async function action(j:any,req:Request){
  const db=env.DB,now=Date.now()
  const {op,id,token,data}=j
  if(op==='route'){
    if(!point(j.start)||!point(j.finish)) return fail()
-   const result=await walkingPath(j.start,j.finish,j.timed===true)
+   const result=await walkingPath(j.start,j.finish,j.timed===true,req)
    return typeof result==='number'?fail(result):response(result)
  }
  if(!valid(id)||!valid(token))return fail()
  const hash=await digest(token)
  if(op==='create'){
    if(!valid(j.invite)||!box(data,2500))return fail()
+   if(!await admit('create',req))return fail(429)
    if(!await reserve('create',900))return fail(429)
    await db.prepare('DELETE FROM rooms WHERE expires<=?').bind(now).run()
    const expires=now+7200000
@@ -75,10 +77,7 @@ async function action(j:any){
 }
 export async function POST(req:Request){
  if(req.headers.get('sec-fetch-site')==='cross-site'||req.headers.get('content-type')!=='application/json')return fail(403)
- if(Number(req.headers.get('content-length'))>53000)return fail(413)
  try{
-   const body=await req.text()
-   if(body.length>53000)return fail(413)
-   return await action(JSON.parse(body))
- } catch {return fail(502)}
+   return await action(await readObject(req,53000),req)
+ } catch(e) {return fail(e instanceof InputError?e.status:502)}
 }
